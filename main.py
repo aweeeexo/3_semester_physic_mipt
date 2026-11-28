@@ -230,7 +230,7 @@ def main():
         return
     url = f"http://127.0.0.1:{args.port}"
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"Сайт: {url}   (остановить: Ctrl+C)")
+    print(f"Сайт: {url}   (остановить: Ctrl+C)", flush=True)
     if not args.no_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:
