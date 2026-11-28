@@ -7,19 +7,19 @@
 <style>
 :root {
   --bg: #f4f6f9; --card: #ffffff; --text: #1c2430; --muted: #66727f; --line: #dde3ea;
-  --accent: #2f6fd6; --air: #e9eef4; --board: #3f7a4a; --cpu: #111;
+  --accent: #2f6fd6; --air: #e9eef4; --board: #3f7a4a; --cpu: #111; --empty-metal: #b7c3d2;
   --c-cpu: #d6402f; --c-mean: #e58a12; --c-out: #2f6fd6; --c-theory: #1c2430; --c-sim: #2f6fd6;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0f141a; --card: #171e26; --text: #e4e9ef; --muted: #8b97a4; --line: #2a3440;
-    --accent: #5b93f0; --air: #0c1116; --board: #2f6b3a; --cpu: #fff;
+    --accent: #5b93f0; --air: #0c1116; --board: #2f6b3a; --cpu: #fff; --empty-metal: #2b3847;
     --c-cpu: #ff6a55; --c-mean: #f2a33a; --c-out: #5b93f0; --c-theory: #e4e9ef; --c-sim: #5b93f0;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0f141a; --card: #171e26; --text: #e4e9ef; --muted: #8b97a4; --line: #2a3440;
-  --accent: #5b93f0; --air: #0c1116; --board: #2f6b3a; --cpu: #fff;
+  --accent: #5b93f0; --air: #0c1116; --board: #2f6b3a; --cpu: #fff; --empty-metal: #2b3847;
   --c-cpu: #ff6a55; --c-mean: #f2a33a; --c-out: #5b93f0; --c-theory: #e4e9ef; --c-sim: #5b93f0;
 }
 * { box-sizing: border-box; }
@@ -49,6 +49,19 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; pa
 .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
 .stat span { color: var(--muted); font-size: 12px; }
 .stat.hot b { color: var(--c-cpu); }
+.stat.accent b { color: var(--accent); }
+.formulas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .formulas { grid-template-columns: 1fr; } }
+.fbox { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.fbox h3 { margin: 0 0 8px; font-size: 13px; color: var(--text); display: flex; align-items: center; gap: 6px; }
+.fbox h3 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.eq { font-family: "Cambria Math", "STIX Two Math", Georgia, "Times New Roman", serif; font-size: 15px; line-height: 1.7; margin: 6px 0; padding: 7px 10px; background: var(--card); border-radius: 8px; border: 1px solid var(--line); overflow-x: auto; }
+.eq i { font-style: italic; }
+.frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; font-size: 0.9em; line-height: 1.15; }
+.frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 3px 1px; }
+.frac > span:last-child { padding: 1px 3px 0; }
+.fdesc { font-size: 12px; color: var(--muted); margin: 6px 0 0; line-height: 1.45; }
+.fvals { font-size: 12px; color: var(--text); margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); font-variant-numeric: tabular-nums; }
 .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 700px) { .charts { grid-template-columns: 1fr; } }
 .charts canvas { width: 100%; height: 240px; display: block; }
@@ -67,6 +80,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; pa
   <h1>M11 · Охлаждение радиатора <small>случайные блуждания порций энергии</small></h1>
   <div class="tabs" id="tabs">
     <button data-mode="radiator" class="on">Радиатор</button>
+    <button data-mode="compare">Фурье vs Эйнштейн–Смолуховский</button>
     <button data-mode="rod">Проверка 1: пятно в стержне</button>
     <button data-mode="plate">Проверка 2: остывание пластины</button>
   </div>
@@ -78,19 +92,69 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; pa
         <button id="play">⏸ Пауза</button>
         <button id="reset">↺ Сброс</button>
         <button id="heatall">Нагреть всё до 80 °C</button>
-        <span class="sep"></span>
+        <span class="sep" id="toolsep"></span>
         <button data-tool="heat" class="on" title="Добавить +15 K в кисть (держите кнопку - греет дальше)">🔥 Паяльник</button>
         <button data-tool="cool" title="Охладить до температуры воздуха">🧊 Лёд</button>
         <button data-tool="metal" title="Дорисовать металл">▦ Металл</button>
         <button data-tool="erase" title="Стереть металл (вместе с его теплом)">⌫ Ластик</button>
-        <label>кисть <input type="range" id="radius" min="0" max="4" value="1" style="width:70px"></label>
+        <label id="radwrap">кисть <input type="range" id="radius" min="0" max="4" value="1" style="width:70px"></label>
       </div>
       <canvas id="field"></canvas>
       <div class="legend"><span id="lo">-</span><canvas id="grad" height="10"></canvas><span id="hi">-</span>
-        <label style="margin-left:8px"><input type="checkbox" id="fixscale"> шкала 20–100 °C</label></div>
+        <label style="margin-left:8px"><input type="checkbox" id="fixscale"> шкала 20–100 °C</label>
+        <label id="emptywrap" class="hide" style="margin-left:8px"><input type="checkbox" id="showempty" checked> показывать незаполненные (&lt; 1 порции)</label></div>
       <div class="note" id="note"></div>
     </div>
     <div class="card"><div class="stats" id="stats"></div></div>
+    <div class="card hide" id="formulacard">
+      <h2>Формулы двух методов (кусок алюминия высотой L на процессоре)</h2>
+      <div class="formulas">
+        <div class="fbox">
+          <h3><span class="dot" style="background:var(--c-theory)"></span>1. Метод Фурье (уравнение теплопроводности)</h3>
+          <div class="eq">
+            <i>q</i> = &minus;<i>&lambda;</i><span class="frac"><span>&part;<i>T</i></span><span>&part;<i>y</i></span></span>,
+            &nbsp;&nbsp;
+            <span class="frac"><span>&part;<i>T</i></span><span>&part;<i>t</i></span></span> = <i>a</i><span class="frac"><span>&part;&sup2;<i>T</i></span><span>&part;<i>y</i>&sup2;</span></span>,
+            &nbsp;&nbsp;
+            <i>a</i> = <span class="frac"><span><i>&lambda;</i></span><span><i>c&rho;</i></span></span>
+          </div>
+          <div class="eq">
+            <i>T</i>(<i>y</i>, <i>t</i>) = <i>T</i><sub>0</sub> + &sum;<sub><i>m</i>=1</sub><sup>&infin;</sup>
+            <span class="frac"><span><i>q</i><sub>0</sub></span><span><i>c&rho; N<sub>m</sub> &omega;<sub>m</sub></i></span></span>
+            (1 &minus; <i>e</i><sup>&minus;<i>&omega;<sub>m</sub>t</i></sup>) cos<span class="frac"><span><i>&mu;<sub>m</sub>y</i></span><span><i>L</i></span></span>,
+            &nbsp;&nbsp;
+            <i>&tau;</i><sub>Ф</sub> = <span class="frac"><span><i>L</i>&sup2;</span><span><i>&pi;</i>&sup2;<i>a</i></span></span>
+          </div>
+          <p class="fdesc">
+            Непрерывная теория: поток тепла задаётся законом Фурье (<i>q</i><sub>0</sub> = <i>P</i>/(<i>WD</i>)),
+            собственные числа <i>&mu;<sub>m</sub></i>&nbsp;tg&nbsp;<i>&mu;<sub>m</sub></i> = Bi = <i>&alpha;L</i>/<i>&lambda;</i>,
+            <i>&omega;<sub>m</sub></i> = <i>a</i>(<i>&mu;<sub>m</sub></i>/<i>L</i>)&sup2; + 2<i>&alpha;</i>/(<i>c&rho;W</i>).
+            Математически тепло доходит до верха мгновенно, а порог 1 порции (<i>&Delta;T</i> &ge; 1/<i>q</i>) достигается в точный момент <i>t</i><sub>Фурье</sub>.
+          </p>
+          <div class="fvals" id="fvals_f">—</div>
+        </div>
+        <div class="fbox">
+          <h3><span class="dot" style="background:var(--c-sim)"></span>2. Метод Эйнштейна–Смолуховского (частицы тепла)</h3>
+          <div class="eq">
+            &lang;<i>&Delta;y</i>&sup2;&rang; = 2<i>a</i><i>t</i>
+            &nbsp;&nbsp;&rArr;&nbsp;&nbsp;
+            <i>t</i><sub>ЭС</sub> = <span class="frac"><span><i>L</i>&sup2;</span><span>2<i>a</i></span></span>
+          </div>
+          <div class="eq">
+            <i>&Delta;t</i> = <span class="frac"><span><i>h</i>&sup2;</span><span>8<i>a</i></span></span>,
+            &nbsp;&nbsp;
+            &lang;<i>&Delta;y</i>&sup2;&rang;<sub>шаг</sub> = <span class="frac"><span><i>h</i>&sup2;</span><span>4</span></span> = 2<i>a&Delta;t</i>
+          </div>
+          <p class="fdesc">
+            Дискретные порции («частицы») тепла случайно блуждают по клеткам алюминия.
+            Характерное время диффузии на высоту <i>L</i> равно <i>L</i>&sup2;/(2<i>a</i>).
+            Полное заполнение всех 100% клеток (<i>n</i> &ge; 1 в каждой клетке) наступает позже теоретического <i>t</i><sub>Фурье</sub>
+            из-за дискретности порций и случайных (пуассоновских) флуктуаций у верхней грани.
+          </p>
+          <div class="fvals" id="fvals_es">—</div>
+        </div>
+      </div>
+    </div>
     <div class="charts">
       <div class="card"><h2 id="c1t">-</h2><canvas id="chart1"></canvas></div>
       <div class="card"><h2 id="c2t">-</h2><canvas id="chart2"></canvas></div>
@@ -112,6 +176,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; pa
       <h2>Радиатор (меняет — сброс)</h2>
       <div id="geombox"></div>
     </div>
+    <div class="card hide" id="blockcard">
+      <h2>Кусок металла на процессоре (сброс)</h2>
+      <div id="blockbox"></div>
+    </div>
     <div class="card">
       <h2>Модель (меняет — сброс)</h2>
       <div id="modelbox"></div>
@@ -126,7 +194,7 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 // ---------------------------------------------------------------- ползунки
 const ENV = [
   ["power", "мощность процессора P, Вт", 0, 150, 1, 15],
-  ["alpha", "теплоотдача α, Вт/(м²·К)", 1, 100, 0.5, 7],
+  ["alpha", "теплоотдача α, Вт/(м²·К)", 0, 100, 0.5, 7],
   ["t_air", "температура воздуха, °C", 0, 45, 1, 25],
 ];
 const GEOM = [
@@ -137,6 +205,11 @@ const GEOM = [
   ["base_mm", "толщина основания, мм", 1, 20, 1, 6],
   ["cpu_mm", "ширина процессора, мм", 2, 60, 1, 30],
   ["depth_mm", "длина радиатора вдоль рёбер D, мм", 10, 200, 5, 80],
+];
+const BLOCK = [
+  ["block_h_mm", "высота куска алюминия L, мм", 10, 100, 2, 40],
+  ["block_w_mm", "ширина куска W, мм", 10, 100, 2, 40],
+  ["compare_dT", "порог прогрева верха ΔT, К", 0.5, 10, 0.5, 1.0],
 ];
 const MODEL = [["q", "порций на 1 K в клетке (меньше — шумнее)", 2, 50, 1, 10]];
 const SELECTS = [
@@ -163,6 +236,7 @@ let resetTimer = null;
 const scheduleReset = () => { clearTimeout(resetTimer); resetTimer = setTimeout(doReset, 250); };
 ENV.forEach(s => slider($("envbox"), s, sendEnv));
 GEOM.forEach(s => slider($("geombox"), s, scheduleReset));
+BLOCK.forEach(s => slider($("blockbox"), s, scheduleReset));
 SELECTS.forEach(s => select($("modelbox"), s, scheduleReset));
 MODEL.forEach(s => slider($("modelbox"), s, scheduleReset));
 $("cpu_on").addEventListener("change", sendEnv);
@@ -170,7 +244,7 @@ $("cpu_on").addEventListener("change", sendEnv);
 const env = () => ({ power: +$("power").value, alpha: +$("alpha").value, t_air: +$("t_air").value, cpu_on: $("cpu_on").checked });
 const params = () => {
   const p = { mode };
-  GEOM.concat(MODEL).forEach(([id]) => p[id] = +$(id).value);
+  GEOM.concat(BLOCK, MODEL).forEach(([id]) => p[id] = +$(id).value);
   p.material = $("material").value; p.h_mm = +$("h_mm").value;
   return p;
 };
@@ -183,7 +257,8 @@ async function api(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   return r.json();
 }
-let st = null, mode = ["radiator", "rod", "plate"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "radiator", running = true, busy = false, tool = "heat";
+let st = null, mode = ["radiator", "compare", "rod", "plate"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "radiator", running = true, busy = false, tool = "heat";
+if (mode === "compare") { $("spf").value = 36; $("spfv").textContent = spf(); }
 let hist = {}, lastFrame = null, ratio = null, pOutSmooth = null, pInSmooth = null;
 const clearHist = () => { hist = { t: [], a: [], b: [], c: [], d: [] }; pOutSmooth = pInSmooth = null; lastFrame = null; };
 
@@ -220,6 +295,9 @@ function record(s) {
     pOutSmooth = pOutSmooth == null ? s.P_out : pOutSmooth * 0.9 + s.P_out * 0.1;
     pInSmooth = pInSmooth == null ? s.P_in : pInSmooth * 0.9 + s.P_in * 0.1;
     h.t.push(s.t); h.a.push(s.T_cpu); h.b.push(s.T_mean); h.c.push(pInSmooth); h.d.push(pOutSmooth);
+  } else if (s.mode === "compare" && s.compare) {
+    h.t.push(s.t); h.a.push(s.compare.fill_pct_es); h.b.push(s.compare.fill_pct_f);
+    h.c.push(s.compare.T_top_es); h.d.push(s.compare.T_top_f);
   } else if (s.mode === "rod" && s.check) {
     h.t.push(s.t); h.a.push(s.check.sigma2 * 1e6); h.b.push(s.check.sigma2_theory * 1e6);
   } else if (s.mode === "plate" && s.check) {
@@ -246,9 +324,64 @@ function cmap(x) {
 
 // ---------------------------------------------------------------- поле
 let geom = null;   // размеры клетки на экране
+function drawBlockPanel(ctx, s, vals, filledMask, ox, oy, cww, ch, lo, hi, cpuTemp, title, badge) {
+  const board = css("--board"), emptyMetal = css("--empty-metal"), showEmpty = $("showempty").checked;
+  ctx.fillStyle = css("--text"); ctx.font = "600 12px system-ui"; ctx.textAlign = "center";
+  const cx = ox + (s.cols * cww) / 2;
+  ctx.fillText(title, cx, 16);
+  ctx.fillStyle = css("--muted"); ctx.font = "11px system-ui";
+  ctx.fillText(badge, cx, 31);
+  for (let i = 0; i < s.rows; i++) for (let j = 0; j < s.cols; j++) {
+    const k = i * s.cols + j, c = s.cells[k];
+    if (c === "0") continue;
+    if (c === "2") ctx.fillStyle = board;
+    else if (showEmpty && filledMask && filledMask[k] === "0") ctx.fillStyle = emptyMetal;
+    else ctx.fillStyle = cmap((vals[k] - lo) / (hi - lo));
+    ctx.fillRect(ox + j * cww, oy + i * ch, cww + 0.6, ch + 0.6);
+  }
+  if (s.cpu.length) {
+    const rs = s.cpu.map(k => Math.floor(k / s.cols)), cs = s.cpu.map(k => k % s.cols);
+    const r0 = Math.min(...rs), c0 = Math.min(...cs), c1 = Math.max(...cs);
+    ctx.strokeStyle = css("--cpu"); ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+    ctx.strokeRect(ox + c0 * cww + 1, oy + r0 * ch + 1, (c1 - c0 + 1) * cww - 2, ch - 2);
+    ctx.setLineDash([]);
+    ctx.fillStyle = css("--cpu"); ctx.font = "11px system-ui"; ctx.textAlign = "center";
+    ctx.fillText("CPU " + (cpuTemp != null ? cpuTemp.toFixed(1) + " °C" : ""), ox + (c0 + c1 + 1) / 2 * cww, oy + (r0 + 1) * ch + 13);
+  }
+}
 function drawField(s) {
   const cv = $("field"), dpr = window.devicePixelRatio || 1;
   const W = cv.clientWidth;
+  if (s.mode === "compare" && s.compare) {
+    const cp = s.compare, headerH = 40, gapX = 20, padB = 18;
+    const halfW = (W - gapX) / 2;
+    const maxH = Math.max(240, Math.min(360, window.innerHeight * 0.45));
+    const cell = Math.min(halfW / s.cols, (maxH - headerH - padB) / s.rows);
+    const Wd = cell * s.cols, H = headerH + cell * s.rows + padB;
+    cv.style.height = H + "px";
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    geom = null;
+    let lo, hi;
+    if ($("fixscale").checked) { lo = 20; hi = 100; }
+    else { lo = s.t_air; hi = Math.max(s.t_air + 1, s.T_max, cp.T_max_f); }
+    $("lo").textContent = lo.toFixed(0) + " °C";
+    $("hi").textContent = hi.toFixed(1) + " °C";
+    ctx.fillStyle = css("--air"); ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = css("--line"); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(W / 2, 8); ctx.lineTo(W / 2, H - 8); ctx.stroke();
+    const ox1 = (halfW - Wd) / 2;
+    const ox2 = halfW + gapX + (halfW - Wd) / 2;
+    const bEs = cp.t_es_fill != null ? `✓ 100% заполнено за ${cp.t_es_fill.toFixed(2)} с` : `заполнено частицами: ${cp.fill_pct_es.toFixed(1)}%`;
+    const bF = (cp.t_f_fill != null && s.t >= cp.t_f_fill)
+      ? `✓ 100% заполнено за ${cp.t_f_fill.toFixed(2)} с`
+      : `заполнено (≥ 1/q): ${cp.fill_pct_f.toFixed(1)}%` + (cp.t_f_fill != null ? ` (цель: ${cp.t_f_fill.toFixed(2)} с)` : "");
+    drawBlockPanel(ctx, s, s.values, cp.filled_es, ox1, headerH, cell, cell, lo, hi, cp.T_cpu_es,
+      "Эйнштейн–Смолуховский (частицы тепла)", bEs);
+    drawBlockPanel(ctx, s, cp.fourier_values, cp.filled_f, ox2, headerH, cell, cell, lo, hi, cp.T_cpu_f,
+      "Метод Фурье (теория)", bF);
+    return;
+  }
   const cw = W / s.cols;
   let ch = cw;
   if (s.rows * ch < 70) ch = 70 / s.rows;
@@ -326,12 +459,12 @@ function niceTicks(lo, hi, n = 5) {
   const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9 * span; v += step) out.push(+v.toPrecision(10));
   return out;
 }
-function drawChart(cv, { series, xlabel, ylabel, hlines = [], yZero = false }) {
+function drawChart(cv, { series, xlabel, ylabel, hlines = [], vlines = [], yZero = false }) {
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr;
   const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const nLeg = series.concat(hlines).filter(s => s.label).length;
-  const L = 52, R = 10, T = 10 + 15 * nLeg, B = 34;
+  const legItems = series.concat(hlines, vlines).filter(s => s.label);
+  const L = 52, R = 10, T = 10 + 15 * legItems.length, B = 34;
   let xs = [], ys = [];
   series.forEach(s => s.x.forEach((x, i) => { if (s.y[i] != null && isFinite(s.y[i])) { xs.push(x); ys.push(s.y[i]); } }));
   hlines.forEach(h => { if (h.y != null && isFinite(h.y)) ys.push(h.y); });
@@ -351,16 +484,20 @@ function drawChart(cv, { series, xlabel, ylabel, hlines = [], yZero = false }) {
   ctx.save(); ctx.translate(12, (T + H - B) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(ylabel, 0, 0); ctx.restore();
   hlines.forEach(h => {
     if (h.y == null || !isFinite(h.y)) return;
-    ctx.strokeStyle = h.color; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(L, Y(h.y)); ctx.lineTo(W - R, Y(h.y)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = h.color; ctx.lineWidth = 1; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(L, Y(h.y)); ctx.lineTo(W - R, Y(h.y)); ctx.stroke(); ctx.setLineDash([]);
+  });
+  vlines.forEach(v => {
+    if (v.x == null || !isFinite(v.x) || v.x < x0 || v.x > x1) return;
+    ctx.strokeStyle = v.color; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(v.x), T); ctx.lineTo(X(v.x), H - B); ctx.stroke(); ctx.setLineDash([]);
   });
   series.forEach(s => {
     ctx.strokeStyle = ctx.fillStyle = s.color; ctx.lineWidth = s.width || 2; ctx.setLineDash(s.dash || []);
-    if (s.dots) { s.x.forEach((x, i) => { if (s.y[i] != null) { ctx.beginPath(); ctx.arc(X(x), Y(s.y[i]), 2, 0, 7); ctx.fill(); } }); }
+    if (s.dots) { s.x.forEach((x, i) => { if (s.y[i] != null) { ctx.beginPath(); ctx.arc(X(x), Y(s.y[i]), 2.2, 0, 7); ctx.fill(); } }); }
     else { ctx.beginPath(); let on = false; s.x.forEach((x, i) => { const y = s.y[i]; if (y == null) { on = false; return; } on ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)); on = true; }); ctx.stroke(); }
     ctx.setLineDash([]);
   });
   let ly = 14; ctx.textAlign = "left";
-  series.concat(hlines).forEach(s => { if (!s.label) return; ctx.fillStyle = s.color; ctx.fillRect(L + 8, ly - 7, 12, 3); ctx.fillStyle = css("--text"); ctx.fillText(s.label, L + 26, ly - 2); ly += 15; });
+  legItems.forEach(s => { ctx.fillStyle = s.color; ctx.fillRect(L + 8, ly - 7, 12, 3); ctx.fillStyle = css("--text"); ctx.fillText(s.label, L + 26, ly - 2); ly += 15; });
 }
 
 // ---------------------------------------------------------------- вывод
@@ -369,23 +506,40 @@ function stat(label, value, cls = "") { return `<div class="stat ${cls}"><span>$
 const NOTES = {
   radiator: "Кликайте и водите мышкой по полю: паяльником греете, льдом охлаждаете, металлом/ластиком меняете форму радиатора. " +
     "Снизу зелёная плата — через неё тепло не уходит. Тепло уходит только через грани металла, которые смотрят в воздух.",
+  compare: "На процессоре лежит простой прямоугольный кусок алюминия. Слева — случайные блуждания частиц тепла (Эйнштейн–Смолуховский), " +
+    "справа — точное аналитическое решение уравнения теплопроводности Фурье. Серые клетки ещё не получили тепла (< 1 порции). " +
+    "Сравните, во сколько секунд заполнится весь объём частицами и по теории Фурье.",
   rod: "Проверка 1. Стержень обёрнут теплоизоляцией (зелёное). В центральную клетку положили 200 000 порций. " +
     "Они блуждают и расползаются «колоколом», ширина которого растёт как σ² = 2at. Точки — модель, линия — формула. " +
     "Пауза включится сама, когда пятно дорастёт до концов стержня.",
   plate: "Проверка 2. Тонкая пластина 80×6 мм нагрета на 50 K и висит в воздухе. Она тонкая, поэтому прогрета почти одинаково, " +
     "и остывает по формуле ΔT = ΔT₀·e^(−t/τ), τ = C/(αS). Увеличьте α, чтобы остывание шло быстрее.",
 };
+function fmtDiff(a, b) {
+  if (a == null || b == null || !isFinite(a) || !isFinite(b)) return "ожидание…";
+  const d = a - b, sign = d >= 0 ? "+" : "";
+  const pct = b > 1e-9 ? ` (${sign}${(100 * d / b).toFixed(0)}%)` : "";
+  return `${sign}${d.toFixed(2)} с${pct}`;
+}
 function update(s) {
   st = s;
   if (s.mode !== mode) { mode = s.mode; }
+  const isCmp = mode === "compare";
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
   $("geomcard").classList.toggle("hide", mode !== "radiator");
-  $("heatall").classList.toggle("hide", mode === "rod");
+  $("blockcard").classList.toggle("hide", !isCmp);
+  $("formulacard").classList.toggle("hide", !isCmp);
+  $("emptywrap").classList.toggle("hide", !isCmp);
+  $("heatall").classList.toggle("hide", mode === "rod" || isCmp);
+  $("toolsep").classList.toggle("hide", isCmp);
+  $("radwrap").classList.toggle("hide", isCmp);
+  document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("hide", isCmp));
+  $("field").style.cursor = isCmp ? "default" : "crosshair";
   $("note").textContent = NOTES[mode];
   drawField(s);
   $("ratio").textContent = running && ratio != null ? fmt(ratio, 1) + " с" : "—";
   const e = s.est;
-  let html = stat("время модели", fmt(s.t, s.t < 10 ? 2 : 0) + " с");
+  let html = stat("время модели", fmt(s.t, s.t < 10 ? 2 : 1) + " с");
   if (mode === "radiator") {
     html += stat("T процессора", fmt(s.T_cpu) + " °C", s.T_cpu > 95 ? "hot" : "")
       + stat("T средняя / макс", fmt(s.T_mean) + " / " + fmt(s.T_max) + " °C")
@@ -395,6 +549,25 @@ function update(s) {
       + stat("τ = C/(αS)", fmt(e.tau, 0) + " с")
       + stat("площадь S", fmt(e.S * 1e4, 0) + " см²")
       + stat("масса", fmt(e.mass * 1000, 0) + " г");
+  } else if (isCmp && s.compare) {
+    const c = s.compare;
+    html += stat("заполнено (частицы / Фурье)", `${fmt(c.fill_pct_es, 1)}% / ${fmt(c.fill_pct_f, 1)}%`)
+      + stat("100% частицами (n ≥ 1)", c.t_es_fill != null ? fmt(c.t_es_fill, 2) + " с" : "идёт…")
+      + stat("100% по Фурье (ΔT ≥ 1/q)", c.t_f_fill != null ? fmt(c.t_f_fill, 2) + " с" : "—")
+      + stat("разница Δt (частицы − Фурье)", fmtDiff(c.t_es_fill, c.t_f_fill), c.t_es_fill != null ? "accent" : "")
+      + stat(`верх ≥ +${fmt(c.dT_thr, 1)} K (част. / Фурье)`,
+          `${c.t_es_top != null ? fmt(c.t_es_top, 2) + " с" : "…"} / ${c.t_f_top != null ? fmt(c.t_f_top, 2) + " с" : "—"}`)
+      + stat("разница по верху Δt", fmtDiff(c.t_es_top, c.t_f_top))
+      + stat("Эйнштейн–Смолуховский L²/(2a)", fmt(c.tau_es, 2) + " с")
+      + stat("мода Фурье τ₁ = L²/(π²a)", fmt(c.tau_f, 2) + " с")
+      + stat("T процессора (част. / Фурье)", `${fmt(c.T_cpu_es, 2)} / ${fmt(c.T_cpu_f, 2)} °C`)
+      + stat("T верха (част. / Фурье)", `${fmt(c.T_top_es, 2)} / ${fmt(c.T_top_f, 2)} °C`);
+    $("fvals_f").textContent = `Сейчас (${s.material}, L = ${fmt(c.L_mm, 0)} мм, a = ${(s.a * 1e6).toFixed(1)} мм²/с): `
+      + `τ_Ф = ${fmt(c.tau_f, 2)} с, Bi = ${c.Bi.toExponential(2)}, `
+      + `t_Фурье(≥1/q) = ${c.t_f_fill != null ? fmt(c.t_f_fill, 2) + " с" : "—"}.`;
+    $("fvals_es").textContent = `Сейчас (h = ${(s.h * 1000).toFixed(0)} мм, dt = ${(s.dt * 1000).toFixed(2)} мс): `
+      + `t_ЭС = L²/(2a) = ${fmt(c.tau_es, 2)} с, `
+      + `факт 100% частицами: ${c.t_es_fill != null ? fmt(c.t_es_fill, 2) + " с" : `${fmt(c.fill_pct_es, 1)}% (идёт…)`}.`;
   } else if (mode === "rod" && s.check) {
     html += stat("шагов", s.steps) + stat("σ² модель", fmt(s.check.sigma2 * 1e6, 3) + " мм²")
       + stat("σ² = 2at", fmt(s.check.sigma2_theory * 1e6, 3) + " мм²")
@@ -421,6 +594,21 @@ function drawCharts(s) {
       hlines: [{ y: s.est.T_simple, color: muted, label: "T₀ + P/(αS)" }] });
     drawChart($("chart2"), { xlabel: "t, с", ylabel: "P, Вт", yZero: true, series: [
       { x: h.t, y: h.c, color: red, label: "от процессора (сглажено)" }, { x: h.t, y: h.d, color: blue, label: "в воздух (сглажено)" }] });
+  } else if (mode === "compare" && s.compare) {
+    const c = s.compare;
+    $("c1t").textContent = "Заполнение куска теплом от времени (%)";
+    $("c2t").textContent = "Профиль T(y) по высоте от процессора к верху";
+    const vlines = [];
+    if (c.t_f_fill != null) vlines.push({ x: c.t_f_fill, color: ink, label: `t Фурье = ${c.t_f_fill.toFixed(2)} с` });
+    if (c.t_es_fill != null) vlines.push({ x: c.t_es_fill, color: blue, label: `t частицы = ${c.t_es_fill.toFixed(2)} с` });
+    drawChart($("chart1"), { xlabel: "t, с", ylabel: "заполнено, %", yZero: true, series: [
+      { x: h.t, y: h.a, color: blue, label: "Эйнштейн–Смолуховский (частицы, n ≥ 1)" },
+      { x: h.t, y: h.b, color: ink, width: 1.5, label: "Фурье (теория, ΔT ≥ 1/q)" }],
+      hlines: [{ y: 100, color: muted }], vlines });
+    drawChart($("chart2"), { xlabel: "высота y от процессора, мм", ylabel: "T, °C", series: [
+      { x: c.y_mm, y: c.prof_es, color: blue, dots: true, label: "Эйнштейн–Смолуховский (частицы)" },
+      { x: c.y_mm, y: c.prof_f, color: ink, width: 1.8, label: "Фурье (точный ряд)" }],
+      hlines: [{ y: s.t_air + c.thr_1q, color: orange, label: `порог 1 порции (T₀ + ${c.thr_1q.toFixed(2)} K)` }] });
   } else if (mode === "rod") {
     $("c1t").textContent = "Профиль: порций в клетке"; $("c2t").textContent = "Ширина пятна σ² от времени";
     const c = s.check || { j: [], sim: [], theory: [] };
@@ -442,7 +630,21 @@ $("play").addEventListener("click", () => setRunning(!running));
 $("reset").addEventListener("click", doReset);
 $("heatall").addEventListener("click", async () => { const s = await api("/api/heat_all", { temp: 80, env: env() }); if (!running) update(s); });
 $("fixscale").addEventListener("change", () => st && update(st));
-document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => { mode = b.dataset.mode; history.replaceState(null, "", "#" + mode); setRunning(true); doReset(); }));
+$("showempty").addEventListener("change", () => st && update(st));
+document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => {
+  mode = b.dataset.mode;
+  if (mode === "compare") {
+    $("material").value = "al";
+    $("spf").value = 36;
+    $("spfv").textContent = spf();
+  } else if (+$("spf").value === 36) {
+    $("spf").value = 62;
+    $("spfv").textContent = spf();
+  }
+  history.replaceState(null, "", "#" + mode);
+  setRunning(true);
+  doReset();
+}));
 window.addEventListener("resize", () => st && update(st));
 doReset().then(loop);
 </script>

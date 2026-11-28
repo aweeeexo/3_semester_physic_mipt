@@ -24,6 +24,7 @@ PLATE_DT0 = 50.0        # начальный перегрев пластины, 
 DEFAULTS = dict(
     mode="radiator", material="al", h_mm=2.0, depth_mm=80.0, q=10,
     n_fins=8, fin_h_mm=40.0, fin_t_mm=2.0, gap_mm=8.0, base_mm=6.0, cpu_mm=30.0,
+    block_w_mm=40.0, block_h_mm=40.0, compare_dT=1.0,
 )
 DEFAULT_ENV = dict(power=15.0, alpha=7.0, t_air=25.0, cpu_on=True)
 
@@ -34,17 +35,51 @@ class World:
     def __init__(self):
         self.lock = threading.Lock()
         self.env = dict(DEFAULT_ENV)
+        self.block_info = None
+        self.fourier_cache = None
         self.reset(DEFAULTS)
+
+    def _update_fourier_cache(self):
+        if self.mode != "compare" or not self.block_info:
+            self.fourier_cache = None
+            return
+        s = self.sim
+        b = self.block_info
+        Bi = s.alpha * b["L"] / s.mat["lam"]
+        mus = ph.block_fourier_roots(Bi)
+        y_top = b["L"] - 0.5 * s.h
+        thr_1q = 1.0 / s.q
+        t_f_fill = ph.block_fourier_fill_time(
+            y_top, thr_1q, b["L"], b["W"], s.depth, s.power, s.alpha, s.mat, mus
+        )
+        t_f_top = ph.block_fourier_fill_time(
+            y_top, b["dT_thr"], b["L"], b["W"], s.depth, s.power, s.alpha, s.mat, mus
+        )
+        self.fourier_cache = dict(
+            mus=mus, Bi=Bi, y_top=y_top, thr_1q=thr_1q,
+            t_f_fill=t_f_fill, t_f_top=t_f_top,
+            tau_es=ph.einstein_smoluchowski_time(b["L"], s.mat),
+            tau_f=ph.fourier_mode_time(b["L"], s.mat),
+        )
 
     def reset(self, params):
         p = {**DEFAULTS, **(params or {})}
         h = float(p["h_mm"]) / 1000
         cells_of = lambda mm: max(1, int(round(float(mm) / p["h_mm"])))
         self.mode = p["mode"]
+        self.block_info = None
         if self.mode == "rod":
             cells, cpu = ph.build_rod(ROD_LEN)
         elif self.mode == "plate":
             cells, cpu = ph.build_plate(*PLATE)
+        elif self.mode == "compare":
+            w_c, h_c = cells_of(p["block_w_mm"]), cells_of(p["block_h_mm"])
+            margin = 4
+            cells, cpu = ph.build_block(w_c, h_c, margin=margin)
+            self.block_info = dict(
+                w_c=w_c, h_c=h_c, margin=margin,
+                W=w_c * h, L=h_c * h, dT_thr=max(0.1, float(p["compare_dT"])),
+            )
         else:
             self.mode = "radiator"
             cells, cpu = ph.build_radiator(int(p["n_fins"]), cells_of(p["fin_h_mm"]) if float(p["fin_h_mm"]) > 0 else 0,
@@ -52,6 +87,11 @@ class World:
                                            cells_of(p["base_mm"]), cells_of(p["cpu_mm"]))
         self.sim = ph.Simulation(cells, cpu, p["material"], h, float(p["depth_mm"]) / 1000, int(p["q"]))
         self.params = p
+        if self.mode == "compare":
+            self.sim.track_fill = True
+            min_row = int(self.sim.ij[:, 0].min()) if len(self.sim.ij) else 0
+            self.sim.top_k = np.flatnonzero(self.sim.ij[:, 0] == min_row)
+            self.sim.top_thr_n = self.block_info["dT_thr"] * self.sim.q
         self.apply_env(self.env)
         if self.mode == "rod":
             self.sim.n[len(self.sim.n) // 2] = ROD_N0
@@ -65,6 +105,7 @@ class World:
         self.env.update(env or {})
         self.sim.alpha = float(self.env["alpha"])
         self.sim.power = float(self.env["power"]) if self.env["cpu_on"] else 0.0
+        self._update_fourier_cache()
 
     def step(self, k):
         s = self.sim
@@ -111,6 +152,48 @@ class World:
         elif self.mode == "plate":
             out["check"] = dict(dT=float(excess.mean()) if len(s.n) else 0.0,
                                 dT_theory=float(ph.plate_theory(s.t, PLATE_DT0, est["tau"])), tau=est["tau"])
+        elif self.mode == "compare" and self.block_info and self.fourier_cache:
+            b, fc = self.block_info, self.fourier_cache
+            m, h_c, w_c = b["margin"], b["h_c"], b["w_c"]
+            y_centers = (np.arange(h_c) + 0.5) * s.h
+            dT_f = ph.block_fourier_profile(
+                y_centers, s.t, b["L"], b["W"], s.depth, s.power, s.alpha, s.mat, fc["mus"]
+            )
+            grid_dT_es = s.grid() / s.q
+            # профили снизу (процессор, y=0) вверх (y=L)
+            prof_es = grid_dT_es[m:m + h_c, m:m + w_c].mean(axis=1)[::-1]
+            # 2D-поле теоретического метода Фурье той же формы, что и cells
+            f_grid = np.full(s.cells.shape, t_air, dtype=float)
+            f_grid[m:m + h_c, m:m + w_c] = t_air + dT_f[::-1, None]
+            # маска заполненных клетками тепла (n > 0) для наглядного сравнения фронта
+            filled_grid = np.zeros(s.cells.shape, dtype=np.int8)
+            filled_grid[s.ij[:, 0], s.ij[:, 1]] = (s.n > 0).astype(np.int8)
+            filled_f_grid = np.zeros(s.cells.shape, dtype=np.int8)
+            filled_f_grid[m:m + h_c, m:m + w_c] = (dT_f[::-1, None] >= fc["thr_1q"]).astype(np.int8)
+            fill_pct_es = 100.0 * float(np.mean(s.n > 0)) if len(s.n) else 0.0
+            fill_pct_f = 100.0 * float(np.mean(dT_f >= fc["thr_1q"])) if h_c else 0.0
+            out["compare"] = dict(
+                L_mm=b["L"] * 1000.0, W_mm=b["W"] * 1000.0, D_mm=s.depth * 1000.0,
+                Bi=fc["Bi"], thr_1q=fc["thr_1q"], dT_thr=b["dT_thr"],
+                tau_es=fc["tau_es"], tau_f=fc["tau_f"],
+                fill_pct_es=round(fill_pct_es, 2),
+                fill_pct_f=round(fill_pct_f, 2),
+                t_es_fill=s.t_all_filled,
+                t_f_fill=fc["t_f_fill"],
+                t_es_top=s.t_top_reached,
+                t_f_top=fc["t_f_top"],
+                T_cpu_es=t_air + float(prof_es[0]),
+                T_cpu_f=t_air + float(dT_f[0]),
+                T_top_es=t_air + float(prof_es[-1]),
+                T_top_f=t_air + float(dT_f[-1]),
+                T_max_f=t_air + float(dT_f.max()),
+                y_mm=np.round(y_centers * 1000.0, 2).tolist(),
+                prof_es=np.round(t_air + prof_es, 3).tolist(),
+                prof_f=np.round(t_air + dT_f, 3).tolist(),
+                fourier_values=np.round(f_grid, 3).ravel().tolist(),
+                filled_es="".join(map(str, filled_grid.ravel().tolist())),
+                filled_f="".join(map(str, filled_f_grid.ravel().tolist())),
+            )
         return out
 
 
@@ -217,6 +300,21 @@ def check():
     sim.step(5000)
     print(f"пришло {sim.q_in} порций, ушло {sim.q_out}, лежит в металле {sim.n.sum()} "
           f"-> {'сходится' if sim.q_in - sim.q_out == sim.n.sum() else 'НЕ сходится'}")
+
+    print("\nПроверка 4: кусок алюминия 40 x 40 мм на процессоре (Фурье vs Эйнштейн-Смолуховский)")
+    cells, cpu = ph.build_block(20, 20)
+    sim = ph.Simulation(cells, cpu, "al", h, 0.08, 10, seed=4)
+    sim.power, sim.alpha = 15.0, 7.0
+    sim.track_fill = True
+    sim.top_k = np.flatnonzero(sim.ij[:, 0] == sim.ij[:, 0].min())
+    sim.top_thr_n = 1.0 * sim.q
+    L, W = 20 * h, 20 * h
+    t_f_fill = ph.block_fourier_fill_time(L - 0.5 * h, 1.0 / sim.q, L, W, 0.08, sim.power, sim.alpha, sim.mat)
+    sim.step(3000)
+    print(f"tau_ЭС = L^2/(2a) = {ph.einstein_smoluchowski_time(L, sim.mat):.2f} с, "
+          f"tau_Ф = L^2/(pi^2 a) = {ph.fourier_mode_time(L, sim.mat):.2f} с")
+    print(f"100% заполнение: частицы = {sim.t_all_filled:.2f} с, Фурье (dT >= 1/q) = {t_f_fill:.2f} с, "
+          f"разница = {sim.t_all_filled - t_f_fill:+.2f} с")
 
 
 def main():

@@ -90,6 +90,19 @@ def build_plate(length, thick, margin=4):
     return cells, np.zeros_like(cells, dtype=bool)
 
 
+def build_block(width, height, margin=4):
+    """Сравнение Фурье и Эйнштейна–Смолуховского: прямоугольный кусок металла прямо на процессоре."""
+    width, height = max(1, width), max(1, height)
+    rows = margin + height + 1
+    cols = width + 2 * margin
+    cells = np.full((rows, cols), AIR, dtype=np.int8)
+    cells[margin:margin + height, margin:margin + width] = METAL
+    cells[-1, :] = BOARD
+    cpu = np.zeros_like(cells, dtype=bool)
+    cpu[margin + height - 1, margin:margin + width] = True
+    return cells, cpu
+
+
 # ---------------------------------------------------------------- моделирование
 
 class Simulation:
@@ -109,6 +122,11 @@ class Simulation:
         self.steps = 0        # сколько шагов сделано
         self.q_in = 0         # сколько порций пришло (процессор, паяльник)
         self.q_out = 0        # сколько порций ушло (в воздух, лёд, ластик)
+        self.track_fill = False
+        self.top_k = np.array([], dtype=np.int64)
+        self.top_thr_n = 0.0
+        self.t_all_filled = None
+        self.t_top_reached = None
         self._index(np.zeros(self.cells.shape, dtype=np.int64))
 
     @property
@@ -176,6 +194,11 @@ class Simulation:
             self.n = new
             acc += new
             self.steps += 1
+            if self.track_fill:
+                if self.t_all_filled is None and new.all():
+                    self.t_all_filled = self.steps * self.dt
+                if self.t_top_reached is None and len(self.top_k) and new[self.top_k].mean() >= self.top_thr_n:
+                    self.t_top_reached = self.steps * self.dt
         return acc / k
 
     # ---- взаимодействие (мышка на сайте)
@@ -250,3 +273,96 @@ def rod_sigma2(t, mat):
 def plate_theory(t, dT0, tau):
     """Проверка 2. Остывание тонкой пластины: dT = dT0 * exp(-t/tau), tau = C/(alpha*S)."""
     return dT0 * np.exp(-np.asarray(t, dtype=float) / tau)
+
+
+def einstein_smoluchowski_time(L, mat):
+    """Характерное время диффузии тепла по Эйнштейну–Смолуховскому: t = L^2 / (2a)."""
+    return L * L / (2.0 * diffusivity(mat))
+
+
+def fourier_mode_time(L, mat):
+    """Характерное время основной моды Фурье: tau_1 = L^2 / (pi^2 * a)."""
+    return L * L / (np.pi ** 2 * diffusivity(mat))
+
+
+def block_fourier_roots(Bi, n_modes=60):
+    """Положительные корни уравнения mu * tan(mu) = Bi (при Bi = 0: m*pi, m = 0, 1, ...)."""
+    m = np.arange(n_modes, dtype=float)
+    if Bi <= 1e-12:
+        return m * np.pi
+    lo = m * np.pi + 1e-12
+    hi = (m + 0.5) * np.pi - 1e-12
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        less = mid * np.tan(mid) < Bi
+        lo = np.where(less, mid, lo)
+        hi = np.where(less, hi, mid)
+    return 0.5 * (lo + hi)
+
+
+def block_fourier_profile(y, t, L, W, D, power, alpha, mat, mus=None):
+    """Точное аналитическое решение уравнения теплопроводности Фурье для куска металла на процессоре.
+
+    dT/dt = a * d^2T/dy^2 - gamma * dT,  gamma = 2*alpha / (c*rho*W) (учёт бокового теплообмена),
+    при y = 0 (процессор): -lam * dT/dy = q0 = P / (W*D),
+    при y = L (верх):      -lam * dT/dy = alpha * dT.
+    Возвращает перегрев dT(y, t) над температурой воздуха, К.
+    """
+    y = np.asarray(y, dtype=float)
+    if power <= 0 or t <= 0:
+        return np.zeros_like(y, dtype=float)
+    a = diffusivity(mat)
+    crho = mat["c"] * mat["rho"]
+    q0 = power / (W * D)
+    Bi = alpha * L / mat["lam"]
+    gamma = 2.0 * alpha / (crho * W)
+    if mus is None:
+        mus = block_fourier_roots(Bi)
+    if Bi <= 1e-12:
+        # alpha = 0: чисто теплоизолированный кусок металла
+        out = np.full_like(y, q0 * t / (crho * L), dtype=float)
+        m_pos = mus[1:]
+        wm = a * (m_pos / L) ** 2
+        coeff = (2.0 * q0 / (crho * L * wm)) * (1.0 - np.exp(-wm * t))
+        out += np.sum(coeff[:, None] * np.cos(m_pos[:, None] * y[None, :] / L), axis=0)
+        return out
+    Nm = 0.5 * L * (1.0 + np.sin(2.0 * mus) / (2.0 * mus))
+    wm = a * (mus / L) ** 2 + gamma
+    coeff = (q0 / (crho * Nm * wm)) * (1.0 - np.exp(-wm * t))
+    return np.sum(coeff[:, None] * np.cos(mus[:, None] * y[None, :] / L), axis=0)
+
+
+def block_fourier_fill_time(y_target, dT_target, L, W, D, power, alpha, mat, mus=None):
+    """Точное теоретическое время по Фурье, когда в точке y_target перегрев достигнет dT_target."""
+    if power <= 0:
+        return None
+    if dT_target <= 0:
+        return 0.0
+    Bi = alpha * L / mat["lam"]
+    if mus is None:
+        mus = block_fourier_roots(Bi)
+    y_arr = np.array([y_target], dtype=float)
+    # Проверяем установившийся предел при alpha > 0
+    if Bi > 1e-12:
+        a = diffusivity(mat)
+        crho = mat["c"] * mat["rho"]
+        q0 = power / (W * D)
+        gamma = 2.0 * alpha / (crho * W)
+        Nm = 0.5 * L * (1.0 + np.sin(2.0 * mus) / (2.0 * mus))
+        wm = a * (mus / L) ** 2 + gamma
+        dT_inf = float(np.sum((q0 / (crho * Nm * wm)) * np.cos(mus * y_target / L)))
+        if dT_inf < dT_target:
+            return None
+    hi = max(0.05, einstein_smoluchowski_time(L, mat))
+    while block_fourier_profile(y_arr, hi, L, W, D, power, alpha, mat, mus)[0] < dT_target:
+        hi *= 2.0
+        if hi > 1e6:
+            return None
+    lo = 0.0
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        if block_fourier_profile(y_arr, mid, L, W, D, power, alpha, mat, mus)[0] < dT_target:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
