@@ -1,0 +1,1032 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>М3. Полёт на Марс — интерактивное моделирование</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #dfe4ec;
+      --text: #1b2430;
+      --muted: #5c6878;
+      --accent: #2563eb;
+      --accent-soft: #e8f0fe;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --warn: #b45309;
+      --orange: #ea580c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+    }
+    header .sub {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .preset-btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .preset-btn:hover { background: var(--accent-soft); border-color: #93c5fd; }
+
+    .layout {
+      max-width: 1280px;
+      margin: 18px auto;
+      padding: 0 18px 24px;
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .control {
+      margin-bottom: 14px;
+    }
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 5px;
+      font-weight: 500;
+    }
+    .control .val {
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .control input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .hint {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .mode-btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      border-radius: 8px;
+      padding: 8px 6px;
+      font-size: 12px;
+      cursor: pointer;
+      text-align: center;
+      color: var(--text);
+      font-weight: 600;
+    }
+    .mode-btn small {
+      display: block;
+      font-weight: 400;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .mode-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .mini-btns {
+      display: flex;
+      gap: 5px;
+      margin-top: 5px;
+    }
+    .mini-btns button {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .mini-btns button:hover { background: var(--accent-soft); }
+
+    .formula-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+    .formula-box b { color: var(--text); }
+    .formula-box code {
+      display: block;
+      margin: 4px 0;
+      color: #0f172a;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11.5px;
+    }
+
+    .error-banner {
+      display: none;
+      background: var(--danger-bg);
+      color: var(--danger);
+      border: 1px solid #fca5a5;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      flex: 1;
+      min-width: 140px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .stage-wrap {
+      position: relative;
+      background: #0b1020;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 410px;
+    }
+
+    .player {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .player button {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      border-radius: 7px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .player button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .player input[type="range"] {
+      flex: 1;
+      min-width: 150px;
+      accent-color: var(--accent);
+    }
+    .phase-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-top: 14px;
+    }
+    @media (max-width: 680px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: #fcfdff;
+    }
+    .metric .title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .metric .big {
+      font-size: 20px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 4px;
+    }
+    .metric .detail {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      margin-left: 6px;
+    }
+    .pill.ok { background: var(--ok-bg); color: var(--ok); }
+    .pill.danger { background: var(--danger-bg); color: var(--danger); }
+
+    .bar-row {
+      margin-top: 7px;
+      font-size: 12px;
+    }
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 2px;
+    }
+    .bar-track {
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Задача М3. Полёт на Марс — интерактивное моделирование</h1>
+      <div class="sub">Уравнение Мещерского • Теорема об энергии и ЗСЭ • Поле тяготения Солнца</div>
+    </div>
+    <div class="presets">
+      <button class="preset-btn" onclick="applyPreset('hohmann')">Гоман (259 сут)</button>
+      <button class="preset-btn" onclick="applyPreset('musk')">🚀 Илон Маск / Starship (~113 сут)</button>
+      <button class="preset-btn" onclick="applyPreset('const_thrust')">Постоянная тяга (перегрузка!)</button>
+      <button class="preset-btn" onclick="applyPreset('low_n')">Слабый двигатель (грав. потери)</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card">
+      <h2>Параметры полёта</h2>
+
+      <div class="mode-switch">
+        <button id="mode-const_n" class="mode-btn active" onclick="setMode('const_n')">
+          n = const
+          <small>дросселирование</small>
+        </button>
+        <button id="mode-const_thrust" class="mode-btn" onclick="setMode('const_thrust')">
+          μ = const
+          <small>постоянная тяга</small>
+        </button>
+      </div>
+
+      <div class="control">
+        <label><span>Перегрузка при взлёте n<sub>взл</sub></span><span class="val" id="val-n_up">4.0 g</span></label>
+        <input type="range" id="n_up" min="1.2" max="8.0" step="0.1" value="4.0" />
+        <div class="hint">На Земле нужно &gt; 1.0 g. Предел для экипажа: 6 g.</div>
+      </div>
+
+      <div class="control">
+        <label><span>Перегрузка при посадке n<sub>пос</sub></span><span class="val" id="val-n_down">3.0 g</span></label>
+        <input type="range" id="n_down" min="0.8" max="8.0" step="0.1" value="3.0" />
+        <div class="hint">На Марсе g<sub>М</sub> ≈ 0.38 g. При μ = const это стартовая тяга.</div>
+      </div>
+
+      <div class="control">
+        <label><span>Скорость истечения газов u</span><span class="val" id="val-u">4.4 км/с</span></label>
+        <input type="range" id="u" min="2.8" max="10.0" step="0.1" value="4.4" />
+        <div class="mini-btns">
+          <button onclick="setU(3.7)">Raptor 3.7</button>
+          <button onclick="setU(4.4)">Водород 4.4</button>
+          <button onclick="setU(8.5)">ЯРД 8.5</button>
+        </div>
+      </div>
+
+      <div class="control">
+        <label><span>Форсаж Δv сверх Гомана</span><span class="val" id="val-v_boost">+0.0 км/с</span></label>
+        <input type="range" id="v_boost" min="0" max="5.0" step="0.1" value="0" />
+        <div class="hint">+3.0 км/с — быстрый перелёт Starship (~113 сут вместо 259).</div>
+      </div>
+
+      <div class="control">
+        <label><span>Угол вылета к орбите Земли θ</span><span class="val" id="val-theta">0°</span></label>
+        <input type="range" id="theta" min="0" max="45" step="1" value="0" />
+        <div class="hint">θ = 0° — касание орбиты Земли (оптимум).</div>
+      </div>
+
+      <div class="formula-box">
+        <b>Уравнения модели (Лекция №3):</b>
+        <code>m·dv/dt = −GMm/r² + F<sub>реакт</sub></code>
+        <code>dm/dt = −F<sub>реакт</sub> / u</code>
+        <code>ΔE = Δ(v²/2 − GM/r) = A<sub>реакт</sub></code>
+        При выключенном двигателе (F<sub>реакт</sub> = 0) действует <b>ЗСЭ</b>.
+      </div>
+    </section>
+
+    <section class="card">
+      <div id="error-banner" class="error-banner"></div>
+
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-1" onclick="setStage(1)">1. Взлёт с Земли</button>
+        <button class="tab-btn" id="tab-2" onclick="setStage(2)">2. Перелёт к Марсу</button>
+        <button class="tab-btn" id="tab-3" onclick="setStage(3)">3. Посадка на Марс</button>
+      </div>
+
+      <div class="stage-wrap">
+        <canvas id="scene" width="900" height="410"></canvas>
+      </div>
+
+      <div class="player">
+        <button class="primary" id="play-btn" onclick="togglePlay()">⏸ Пауза</button>
+        <button onclick="resetAnim()">↺ Сначала</button>
+        <input type="range" id="scrubber" min="0" max="1000" value="0" />
+        <span class="phase-badge" id="phase-badge">Загрузка...</span>
+      </div>
+
+      <div class="compare-grid">
+        <div class="metric">
+          <div class="title">Сравнение времени перелёта (этап 2)</div>
+          <div class="big" id="cmp-time">—</div>
+          <div class="detail" id="cmp-time-detail">—</div>
+        </div>
+
+        <div class="metric">
+          <div class="title">Перегрузка и безопасность экипажа</div>
+          <div class="big" id="cmp-overload">—</div>
+          <div class="detail" id="cmp-overload-detail">—</div>
+        </div>
+
+        <div class="metric">
+          <div class="title">Гравитационные потери на взлёте (Циолковский vs Мещерский)</div>
+          <div id="cmp-grav"></div>
+        </div>
+
+        <div class="metric">
+          <div class="title">Стартовая масса и проверка ЗСЭ</div>
+          <div class="big" id="cmp-mass">—</div>
+          <div class="detail" id="cmp-zse">—</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      mode: "const_n",
+      stage: 2,
+      playing: true,
+      progress: 0,
+      data: null,
+      lastTime: performance.now(),
+      fetchTimer: null,
+    };
+
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+
+    function getParams() {
+      return {
+        n_up: parseFloat(document.getElementById("n_up").value),
+        n_down: parseFloat(document.getElementById("n_down").value),
+        u: parseFloat(document.getElementById("u").value),
+        v_boost: parseFloat(document.getElementById("v_boost").value),
+        theta: parseFloat(document.getElementById("theta").value),
+        mode: state.mode,
+      };
+    }
+
+    function syncLabels() {
+      const p = getParams();
+      document.getElementById("val-n_up").textContent = p.n_up.toFixed(1) + " g";
+      document.getElementById("val-n_down").textContent = p.n_down.toFixed(1) + " g";
+      document.getElementById("val-u").textContent = p.u.toFixed(1) + " км/с";
+      document.getElementById("val-v_boost").textContent = "+" + p.v_boost.toFixed(1) + " км/с";
+      document.getElementById("val-theta").textContent = p.theta.toFixed(0) + "°";
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      document.getElementById("mode-const_n").classList.toggle("active", mode === "const_n");
+      document.getElementById("mode-const_thrust").classList.toggle("active", mode === "const_thrust");
+      scheduleFetch();
+    }
+
+    function setU(val) {
+      document.getElementById("u").value = val;
+      syncLabels();
+      scheduleFetch();
+    }
+
+    function setStage(stage) {
+      state.stage = stage;
+      state.progress = 0;
+      document.getElementById("scrubber").value = 0;
+      for (let i = 1; i <= 3; i++) {
+        document.getElementById("tab-" + i).classList.toggle("active", i === stage);
+      }
+      draw();
+    }
+
+    function applyPreset(name) {
+      if (name === "hohmann") {
+        state.mode = "const_n";
+        document.getElementById("n_up").value = 4.0;
+        document.getElementById("n_down").value = 3.0;
+        document.getElementById("u").value = 4.4;
+        document.getElementById("v_boost").value = 0.0;
+        document.getElementById("theta").value = 0;
+        setStage(2);
+      } else if (name === "musk") {
+        state.mode = "const_n";
+        document.getElementById("n_up").value = 4.0;
+        document.getElementById("n_down").value = 4.5;
+        document.getElementById("u").value = 3.7;
+        document.getElementById("v_boost").value = 3.0;
+        document.getElementById("theta").value = 0;
+        setStage(2);
+      } else if (name === "const_thrust") {
+        state.mode = "const_thrust";
+        document.getElementById("n_up").value = 2.0;
+        document.getElementById("n_down").value = 1.8;
+        document.getElementById("u").value = 4.4;
+        document.getElementById("v_boost").value = 0.0;
+        document.getElementById("theta").value = 0;
+        setStage(1);
+      } else if (name === "low_n") {
+        state.mode = "const_n";
+        document.getElementById("n_up").value = 1.3;
+        document.getElementById("n_down").value = 1.0;
+        document.getElementById("u").value = 4.4;
+        document.getElementById("v_boost").value = 0.0;
+        document.getElementById("theta").value = 0;
+        setStage(1);
+      }
+      document.getElementById("mode-const_n").classList.toggle("active", state.mode === "const_n");
+      document.getElementById("mode-const_thrust").classList.toggle("active", state.mode === "const_thrust");
+      syncLabels();
+      fetchSimulation();
+    }
+
+    function togglePlay() {
+      state.playing = !state.playing;
+      document.getElementById("play-btn").textContent = state.playing ? "⏸ Пауза" : "▶ Пуск";
+    }
+
+    function resetAnim() {
+      state.progress = 0;
+      document.getElementById("scrubber").value = 0;
+      draw();
+    }
+
+    function scheduleFetch() {
+      clearTimeout(state.fetchTimer);
+      state.fetchTimer = setTimeout(fetchSimulation, 120);
+    }
+
+    async function fetchSimulation() {
+      const p = getParams();
+      const qs = new URLSearchParams(p).toString();
+      const errEl = document.getElementById("error-banner");
+      try {
+        const resp = await fetch("/api/simulate?" + qs);
+        const json = await resp.json();
+        if (!resp.ok) {
+          errEl.textContent = "Ошибка модели: " + (json.error || "недопустимые параметры");
+          errEl.style.display = "block";
+          return;
+        }
+        errEl.style.display = "none";
+        state.data = json;
+        updateComparisons(json);
+        draw();
+      } catch (e) {
+        errEl.textContent = "Не удалось связаться с локальным сервером.";
+        errEl.style.display = "block";
+      }
+    }
+
+    function fmtMass(tons) {
+      if (tons >= 1e6) return (tons / 1e6).toFixed(2) + " млн т";
+      if (tons >= 1e3) return (tons / 1e3).toFixed(1) + " тыс. т";
+      return tons.toFixed(0) + " т";
+    }
+
+    function updateComparisons(d) {
+      const s1 = d.stage1, s2 = d.stage2, s3 = d.stage3;
+      const dt = s2.T_days - d.hohmann_T_days;
+      const dtSign = dt >= 0 ? "+" : "";
+      const speedup = d.hohmann_T_days / s2.T_days;
+      const speedBadge = speedup > 1.08
+        ? `<span class="pill ok">в ${speedup.toFixed(1)}× быстрее Гомана</span>`
+        : "";
+      document.getElementById("cmp-time").innerHTML = `${s2.T_days.toFixed(1)} сут ${speedBadge}`;
+      document.getElementById("cmp-time-detail").innerHTML =
+        `Теория Гомана: <b>${d.hohmann_T_days.toFixed(1)} сут</b> (${dtSign}${dt.toFixed(1)} сут). ` +
+        `v<sub>отн</sub> у Марса: <b>${s2.v_rel.toFixed(2)} км/с</b> ` +
+        (s2.v_rel > 5.0
+          ? `(в реале Starship гасит её об атмосферу Марса!).`
+          : `(опережение Марса: <b>${s2.phi_mars0_deg.toFixed(1)}°</b>).`);
+
+      const maxN = Math.max(s1.n_max, s3.n_max);
+      const safe = maxN <= d.n_human_max;
+      document.getElementById("cmp-overload").innerHTML =
+        `до ${maxN.toFixed(1)} g <span class="pill ${safe ? "ok" : "danger"}">${safe ? "Экипаж в безопасности" : "Опасно! (> 6 g)"}</span>`;
+      document.getElementById("cmp-overload-detail").innerHTML =
+        `Взлёт: <b>${s1.n_max.toFixed(1)} g</b> (работает ${s1.t_burn.toFixed(0)} с), ` +
+        `посадка: <b>${s3.n_max.toFixed(1)} g</b> (${s3.t_brake.toFixed(0)} с). ` +
+        (d.params.mode === "const_thrust"
+          ? "При μ = const масса падает → перегрузка резко растёт!"
+          : "При дросселировании перегрузка держится постоянной.");
+
+      const maxDv = Math.max(s1.dv_engine, 22);
+      const idealPct = Math.min(100, (s1.dv_ideal / maxDv) * 100);
+      const realPct = Math.min(100, (s1.dv_engine / maxDv) * 100);
+      const lossPct = (s1.grav_loss / s1.dv_ideal) * 100;
+      document.getElementById("cmp-grav").innerHTML = `
+        <div class="bar-row">
+          <div class="bar-label"><span>Идеал из ЗСЭ (без потерь)</span><b>${s1.dv_ideal.toFixed(2)} км/с</b></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${idealPct}%;background:#2563eb;"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>Реально по Мещерскому</span><b>${s1.dv_engine.toFixed(2)} км/с</b></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${realPct}%;background:#ea580c;"></div></div>
+        </div>
+        <div class="detail" style="margin-top:6px;">
+          Гравитационные потери: <b>+${s1.grav_loss.toFixed(2)} км/с (+${lossPct.toFixed(0)}%)</b>.
+        </div>`;
+
+      document.getElementById("cmp-mass").textContent = fmtMass(d.mass.m_start_t);
+      document.getElementById("cmp-zse").innerHTML =
+        `Для посадки <b>${d.mass.m_dry_t.toFixed(0)} т</b> на Марс (1 ступень). ` +
+        `Точность ЗСЭ на перелёте: <b>${d.errors.stage2_E.toExponential(1)}</b>, ` +
+        `остаточная v посадки: <b>${s3.v_touch.toExponential(1)} м/с</b>.`;
+    }
+
+    function lerpArr(arr, frac) {
+      const pos = frac * (arr.length - 1);
+      const i = Math.min(arr.length - 2, Math.max(0, Math.floor(pos)));
+      const t = pos - i;
+      return arr[i] * (1 - t) + arr[i + 1] * t;
+    }
+
+    function drawGauge(x, y, w, h, label, valueText, frac, color, limitFrac = null) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "12px sans-serif";
+      ctx.fillText(label, x + 10, y + 18);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 13px monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(valueText, x + w - 10, y + 18);
+      ctx.textAlign = "left";
+
+      const bx = x + 10, by = y + 28, bw = w - 20, bh = 10;
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 5);
+      ctx.fill();
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw * Math.max(0, Math.min(1, frac)), bh, 5);
+      ctx.fill();
+
+      if (limitFrac !== null) {
+        const lx = bx + bw * Math.min(1, limitFrac);
+        ctx.strokeStyle = "#f87171";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(lx, by - 3);
+        ctx.lineTo(lx, by + bh + 3);
+        ctx.stroke();
+      }
+    }
+
+    function drawRocket(cx, cy, flame, pointingUp = true) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (!pointingUp) ctx.scale(1, -1);
+
+      if (flame) {
+        const fl = 20 + Math.random() * 14;
+        ctx.fillStyle = "#fb923c";
+        ctx.beginPath();
+        ctx.moveTo(-8, 16);
+        ctx.lineTo(0, 16 + fl);
+        ctx.lineTo(8, 16);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.moveTo(-4, 16);
+        ctx.lineTo(0, 16 + fl * 0.6);
+        ctx.lineTo(4, 16);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Корпус ракеты
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.quadraticCurveTo(11, -6, 10, 16);
+      ctx.lineTo(-10, 16);
+      ctx.quadraticCurveTo(-11, -6, 0, -24);
+      ctx.closePath();
+      ctx.fill();
+
+      // Стабилизаторы
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.moveTo(-10, 6); ctx.lineTo(-17, 18); ctx.lineTo(-10, 16); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(10, 6); ctx.lineTo(17, 18); ctx.lineTo(10, 16); ctx.fill();
+
+      // Иллюминатор
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(0, -4, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawStars() {
+      ctx.fillStyle = "rgba(255,255,255,0.45)";
+      for (let i = 0; i < 65; i++) {
+        const sx = (i * 137.5) % canvas.width;
+        const sy = (i * 73.1) % canvas.height;
+        const r = (i % 3 === 0) ? 1.4 : 0.9;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawStage1(s1) {
+      const idx = Math.min(s1.t.length - 1, Math.floor(state.progress * (s1.t.length - 1)));
+      const t = s1.t[idx], h = s1.h[idx], v = s1.v[idx], m = s1.m[idx], n = s1.n[idx];
+      const burning = s1.burning[idx];
+
+      // Поверхность Земли
+      ctx.fillStyle = "#1d4ed8";
+      ctx.beginPath();
+      ctx.arc(240, 1020, 680, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#60a5fa";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Логарифмическая шкала высоты, чтобы был виден и старт, и отлёт
+      const maxH = s1.h[s1.h.length - 1];
+      const yNorm = Math.log1p(h) / Math.log1p(maxH);
+      const rocketY = 325 - yNorm * 260;
+
+      // Отметка высоты выключения двигателя
+      const burnY = 325 - (Math.log1p(s1.h_burn) / Math.log1p(maxH)) * 260;
+      ctx.strokeStyle = "rgba(251, 146, 60, 0.55)";
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(80, burnY);
+      ctx.lineTo(400, burnY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fdba74";
+      ctx.font = "12px sans-serif";
+      ctx.fillText(`Выкл. двигателя: h = ${s1.h_burn.toFixed(0)} км`, 85, burnY - 6);
+
+      drawRocket(240, rocketY, burning, true);
+
+      // Телеметрия справа
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText("Этап 1: Вертикальный взлёт с Земли", 460, 42);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "13px sans-serif";
+      const tStr = t < 3600 ? `${t.toFixed(0)} с` : `${(t / 86400).toFixed(2)} сут`;
+      ctx.fillText(`Время: ${tStr}   •   Высота: ${h.toFixed(0)} км`, 460, 66);
+
+      drawGauge(460, 88, 400, 48, "Скорость v (цель v∞ = " + s1.v_end.toFixed(2) + " км/с)",
+        v.toFixed(2) + " км/с", v / Math.max(s1.v_burn, 12), "#38bdf8");
+      drawGauge(460, 148, 400, 48, "Остаток массы m / m₀ (формула Циолковского)",
+        (m * 100).toFixed(1) + " %", m, "#22c55e");
+      const nScale = Math.max(10, s1.n_max * 1.15);
+      drawGauge(460, 208, 400, 48, "Перегрузка n(t)  (красная черта = 6 g)",
+        n.toFixed(2) + " g", n / nScale, n > 6 ? "#ef4444" : "#f59e0b", 6 / nScale);
+
+      ctx.fillStyle = burning ? "#fdba74" : "#93c5fd";
+      ctx.font = "bold 13px sans-serif";
+      ctx.fillText(
+        burning
+          ? "Активный участок: работает уравнение Мещерского"
+          : "Пассивный участок: двигатель выключен → действует ЗСЭ",
+        460, 290
+      );
+
+      document.getElementById("phase-badge").textContent = burning
+        ? `Разгон (${t.toFixed(0)} / ${s1.t_burn.toFixed(0)} с)`
+        : `По инерции (${(t / 86400).toFixed(2)} сут)`;
+    }
+
+    function drawStage2(s2) {
+      const cx = 290, cy = 205;
+      const scale = 112; // пикселей на 1 а.е.
+
+      const idx = Math.min(s2.t_days.length - 1, Math.floor(state.progress * (s2.t_days.length - 1)));
+      const tDay = s2.t_days[idx];
+      const sx = s2.x[idx], sy = s2.y[idx], sv = s2.v[idx];
+
+      // Орбиты Земли и Марса
+      ctx.strokeStyle = "rgba(96, 165, 250, 0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, s2.r_earth_au * scale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.35)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, s2.r_mars_au * scale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Эталонная гомановская орбита (пунктир)
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.5)";
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      s2.ref_x.forEach((rx, i) => {
+        const px = cx + rx * scale, py = cy - s2.ref_y[i] * scale;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Текущая траектория корабля
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let i = 0; i <= idx; i++) {
+        const px = cx + s2.x[i] * scale, py = cy - s2.y[i] * scale;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Солнце
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(250, 204, 21, 0.25)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Положение Земли и Марса в момент tDay
+      const phiE = tDay * s2.omega_earth_day;
+      const phiM = s2.phi_mars0 + tDay * s2.omega_mars_day;
+      const ex = cx + Math.cos(phiE) * s2.r_earth_au * scale;
+      const ey = cy - Math.sin(phiE) * s2.r_earth_au * scale;
+      const mx = cx + Math.cos(phiM) * s2.r_mars_au * scale;
+      const my = cy - Math.sin(phiM) * s2.r_mars_au * scale;
+
+      // Земля
+      ctx.fillStyle = "#3b82f6";
+      ctx.beginPath();
+      ctx.arc(ex, ey, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#bfdbfe";
+      ctx.font = "11px sans-serif";
+      ctx.fillText("Земля", ex + 10, ey + 4);
+
+      // Марс
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.arc(mx, my, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fecaca";
+      ctx.fillText("Марс", mx + 9, my + 4);
+
+      // Корабль
+      const shipX = cx + sx * scale, shipY = cy - sy * scale;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(shipX, shipY, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Панель справа
+      const rNow = Math.hypot(sx, sy);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText("Этап 2: Перелёт в поле Солнца", 545, 42);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "13px sans-serif";
+      ctx.fillText(`Двигатели выключены → ЗСЭ`, 545, 65);
+
+      drawGauge(545, 88, 325, 48, "Время перелёта", `${tDay.toFixed(1)} / ${s2.T_days.toFixed(1)} сут`,
+        tDay / s2.T_days, "#facc15");
+      drawGauge(545, 148, 325, 48, "Расстояние до Солнца r", `${rNow.toFixed(3)} а.е.`,
+        (rNow - 1.0) / (s2.r_mars_au - 1.0), "#38bdf8");
+      drawGauge(545, 208, 325, 48, "Гелиоцентрическая скорость v", `${sv.toFixed(2)} км/с`,
+        sv / Math.max(s2.v_start, 35), "#a78bfa");
+
+      // Легенда
+      const vb = (state.data.params.v_boost || 0) / 1000;
+      const trajLabel = vb > 0
+        ? `— быстрый перелёт (+${vb.toFixed(1)} км/с, ${s2.T_days.toFixed(1)} сут)`
+        : `— текущая траектория (θ = ${state.data.params.theta}°)`;
+      ctx.font = "12px sans-serif";
+      ctx.fillStyle = "#facc15"; ctx.fillText(trajLabel, 545, 286);
+      ctx.fillStyle = "#94a3b8"; ctx.fillText("- - эталон Гомана (θ = 0°, " + s2.ref_T_days.toFixed(1) + " сут)", 545, 306);
+      ctx.fillStyle = "#86efac"; ctx.fillText("✓ Ошибка ЗСЭ: " + state.data.errors.stage2_E.toExponential(1), 545, 336);
+
+      document.getElementById("phase-badge").textContent =
+        `День ${tDay.toFixed(0)} из ${s2.T_days.toFixed(0)} сут`;
+    }
+
+    function drawStage3(s3) {
+      const idx = Math.min(s3.t.length - 1, Math.floor(state.progress * (s3.t.length - 1)));
+      const t = s3.t[idx], h = Math.max(0, s3.h[idx]), v = Math.max(0, s3.v[idx]), m = s3.m[idx], n = s3.n[idx];
+      const burning = s3.burning[idx];
+
+      // Поверхность Марса
+      ctx.fillStyle = "#b45309";
+      ctx.beginPath();
+      ctx.arc(240, 1020, 680, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      const maxH = s3.h[0];
+      const yNorm = Math.log1p(h) / Math.log1p(maxH);
+      const rocketY = 325 - yNorm * 260;
+
+      // Высота включения тормозного двигателя
+      const ignY = 325 - (Math.log1p(s3.h_ign) / Math.log1p(maxH)) * 260;
+      ctx.strokeStyle = "rgba(251, 146, 60, 0.55)";
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(80, ignY);
+      ctx.lineTo(400, ignY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fdba74";
+      ctx.font = "12px sans-serif";
+      ctx.fillText(`Вкл. торможения: h = ${s3.h_ign.toFixed(0)} км`, 85, ignY - 6);
+
+      drawRocket(240, rocketY, burning, true);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText("Этап 3: Мягкая посадка на Марс", 460, 42);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "13px sans-serif";
+      ctx.fillText(`Высота: ${h.toFixed(1)} км   •   Без торможения удар: ${s3.v_crash.toFixed(2)} км/с`, 460, 66);
+
+      drawGauge(460, 88, 400, 48, "Скорость сближения |v| (цель → 0)",
+        v.toFixed(3) + " км/с", v / s3.v_crash, "#38bdf8");
+      drawGauge(460, 148, 400, 48, "Остаток массы m / m_пос",
+        (m * 100).toFixed(1) + " %", m, "#22c55e");
+      const nScale = Math.max(10, s3.n_max * 1.15);
+      drawGauge(460, 208, 400, 48, "Перегрузка при торможении n(t)",
+        n.toFixed(2) + " g", n / nScale, n > 6 ? "#ef4444" : "#f59e0b", 6 / nScale);
+
+      ctx.fillStyle = burning ? "#fdba74" : "#93c5fd";
+      ctx.font = "bold 13px sans-serif";
+      ctx.fillText(
+        burning
+          ? "Торможение: уравнение Мещерского гасит скорость до 0"
+          : "Свободное падение к Марсу: действует ЗСЭ",
+        460, 290
+      );
+
+      document.getElementById("phase-badge").textContent = burning
+        ? `Торможение (${(t - s3.t_ign).toFixed(0)} / ${s3.t_brake.toFixed(0)} с)`
+        : `Свободное падение (${(t / 86400).toFixed(2)} сут)`;
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawStars();
+      if (!state.data) return;
+      if (state.stage === 1) drawStage1(state.data.stage1);
+      else if (state.stage === 2) drawStage2(state.data.stage2);
+      else drawStage3(state.data.stage3);
+    }
+
+    function tick(now) {
+      const dt = (now - state.lastTime) / 1000;
+      state.lastTime = now;
+      if (state.playing && state.data) {
+        const durationSec = state.stage === 2 ? 7.5 : 6.0;
+        state.progress += dt / durationSec;
+        if (state.progress >= 1) state.progress = 0;
+        document.getElementById("scrubber").value = Math.round(state.progress * 1000);
+        draw();
+      }
+      requestAnimationFrame(tick);
+    }
+
+    for (const id of ["n_up", "n_down", "u", "v_boost", "theta"]) {
+      document.getElementById(id).addEventListener("input", () => {
+        syncLabels();
+        scheduleFetch();
+      });
+    }
+    document.getElementById("scrubber").addEventListener("input", (e) => {
+      state.progress = parseInt(e.target.value, 10) / 1000;
+      draw();
+    });
+
+    // Подсветим вкладку 2 по умолчанию (перелёт к Марсу — самый зрелищный)
+    setStage(2);
+    syncLabels();
+    fetchSimulation();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
